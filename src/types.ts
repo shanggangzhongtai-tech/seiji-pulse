@@ -99,12 +99,22 @@ export interface AppDataPayload {
   lastSyncedAt?: string;
 }
 
+export type AiQualityMode = "pro" | "flash";
+
+export interface GroundingSource {
+  title: string;
+  uri: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: string;
   suggestedTerms?: { term: string; shortDef: string; domain: DomainKey }[];
+  groundingSources?: GroundingSource[];
+  modelUsed?: string;
+  usedWebSearch?: boolean;
 }
 
 export interface ChatContextTarget {

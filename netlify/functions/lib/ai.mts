@@ -7,7 +7,7 @@ declare const Netlify: {
   };
 };
 
-const FALLBACK_MODELS = [
+const FALLBACK_FLASH_MODELS = [
   "gemini-3.8-flash",
   "gemini-3.7-flash",
   "gemini-3.5-flash",
@@ -15,7 +15,15 @@ const FALLBACK_MODELS = [
   "gemini-2.5-flash",
 ];
 
-let cachedModelId: string | null = null;
+const FALLBACK_PRO_MODELS = [
+  "gemini-3.5-pro",
+  "gemini-3.1-pro-preview",
+  "gemini-3-pro-preview",
+  "gemini-2.5-pro",
+  ...FALLBACK_FLASH_MODELS,
+];
+
+const cachedModelByTier: Partial<Record<"pro" | "flash", string>> = {};
 
 export function isAiGatewayAvailable(): boolean {
   try {
@@ -30,8 +38,8 @@ export function isAiGatewayAvailable(): boolean {
   }
 }
 
-export async function resolveGeminiModel(): Promise<string> {
-  if (cachedModelId) return cachedModelId;
+export async function resolveGeminiModel(tier: "pro" | "flash" = "flash"): Promise<string> {
+  if (cachedModelByTier[tier]) return cachedModelByTier[tier]!;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
@@ -47,10 +55,10 @@ export async function resolveGeminiModel(): Promise<string> {
           const models = Array.isArray(val?.models) ? val.models : [];
           const ids = models
             .map((m) => (typeof m === "string" ? m : m?.id ?? ""))
-            .filter((id) => id.includes("flash") && !id.includes("image") && !id.includes("audio"));
+            .filter((id) => id.includes(tier) && !id.includes("image") && !id.includes("audio"));
           if (ids.length > 0) {
-            cachedModelId = ids[0];
-            return cachedModelId;
+            cachedModelByTier[tier] = ids[0];
+            return ids[0];
           }
         }
       }
@@ -58,13 +66,18 @@ export async function resolveGeminiModel(): Promise<string> {
   } catch {
     // Use fallback model list
   }
-  return FALLBACK_MODELS[0];
+  return tier === "pro" ? FALLBACK_PRO_MODELS[0] : FALLBACK_FLASH_MODELS[0];
 }
 
-export async function generateWithGemini(prompt: string, jsonMode = false): Promise<{ text: string; model: string }> {
+export async function generateWithGemini(
+  prompt: string,
+  jsonMode = false,
+  tier: "pro" | "flash" = "flash"
+): Promise<{ text: string; model: string }> {
   const ai = new GoogleGenAI({});
-  const primary = await resolveGeminiModel();
-  const candidates = [primary, ...FALLBACK_MODELS.filter((m) => m !== primary)];
+  const primary = await resolveGeminiModel(tier);
+  const fallbacks = tier === "pro" ? FALLBACK_PRO_MODELS : FALLBACK_FLASH_MODELS;
+  const candidates = [primary, ...fallbacks.filter((m) => m !== primary)];
 
   let lastErr: unknown;
   for (const model of candidates) {
@@ -76,7 +89,7 @@ export async function generateWithGemini(prompt: string, jsonMode = false): Prom
       });
       const text = result.text?.trim() ?? "";
       if (text) {
-        cachedModelId = model;
+        cachedModelByTier[tier] = model;
         return { text, model };
       }
     } catch (err) {

@@ -18,7 +18,7 @@ import { TimelineView } from "./components/TimelineView";
 import { SEED_DATA } from "./data/seedData";
 import { useProgress } from "./hooks/useProgress";
 import { answerWithKnowledgeEngine, askGeminiDirectly, getSavedGeminiKey } from "./utils/localQa";
-import type { AppDataPayload, ChatContextTarget, ChatMessage, DomainKey } from "./types";
+import type { AiQualityMode, AppDataPayload, ChatContextTarget, ChatMessage, DomainKey, GroundingSource } from "./types";
 
 type TabKey = "digest" | "graph" | "timeline" | "chat" | "knowledge" | "study";
 
@@ -152,7 +152,11 @@ export default function App() {
     handleSelectTab("chat");
   };
 
-  const handleSendMessage = async (question: string) => {
+  const handleSendMessage = async (
+    question: string,
+    aiMode: AiQualityMode,
+    webSearch: boolean
+  ) => {
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -170,6 +174,8 @@ export default function App() {
           .join("、")}`
       : "";
 
+    const compactHistory = nextHistory.slice(-6).map((m) => ({ role: m.role, content: m.content }));
+
     try {
       const res = await fetch("/api/ask", {
         method: "POST",
@@ -178,8 +184,10 @@ export default function App() {
           question,
           contextTitle: chatContext?.title,
           contextDetail: chatContext?.detail,
-          history: nextHistory.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+          history: compactHistory,
           digestOverview,
+          aiMode,
+          webSearch,
         }),
       });
       const contentType = res.headers.get("content-type") ?? "";
@@ -187,6 +195,9 @@ export default function App() {
         const json = (await res.json()) as {
           answer?: string;
           suggestedTerms?: Array<{ term: string; shortDef: string; domain: DomainKey }>;
+          groundingSources?: GroundingSource[];
+          model?: string;
+          usedWebSearch?: boolean;
           error?: string;
           aiAvailable?: boolean;
         };
@@ -199,21 +210,32 @@ export default function App() {
               content: json.answer!,
               timestamp: new Date().toISOString(),
               suggestedTerms: json.suggestedTerms ?? [],
+              groundingSources: json.groundingSources ?? [],
+              modelUsed: json.model ?? "Netlify AI Gateway",
+              usedWebSearch: json.usedWebSearch,
             },
           ]);
           return;
         }
       }
 
-      // Fallback on static hosting (GitHub Pages) or offline mode:
-      // 1. If user saved a personal Gemini API key in their browser, call Gemini Flash directly
-      // 2. Otherwise answer instantaneously using the built-in structured knowledge engine
       const savedKey = getSavedGeminiKey();
       let fallbackResult;
       if (savedKey) {
         try {
-          fallbackResult = await askGeminiDirectly(savedKey, question, chatContext, digestOverview);
-        } catch {
+          fallbackResult = await askGeminiDirectly(
+            savedKey,
+            question,
+            chatContext,
+            digestOverview,
+            compactHistory,
+            aiMode,
+            webSearch
+          );
+        } catch (err) {
+          showToast(
+            `Gemini API呼び出しに失敗したため内蔵解説を表示しました（${err instanceof Error ? err.message.slice(0, 60) : "エラー"}）`
+          );
           fallbackResult = answerWithKnowledgeEngine(question, chatContext, data);
         }
       } else {
@@ -228,6 +250,9 @@ export default function App() {
           content: fallbackResult.answer,
           timestamp: new Date().toISOString(),
           suggestedTerms: fallbackResult.suggestedTerms,
+          groundingSources: fallbackResult.groundingSources,
+          modelUsed: fallbackResult.modelUsed,
+          usedWebSearch: fallbackResult.usedWebSearch,
         },
       ]);
     } catch {
@@ -240,6 +265,7 @@ export default function App() {
           content: localResult.answer,
           timestamp: new Date().toISOString(),
           suggestedTerms: localResult.suggestedTerms,
+          modelUsed: localResult.modelUsed,
         },
       ]);
     } finally {
