@@ -31,6 +31,7 @@ interface SyncModalProps {
   onConnectAndSync: (nextConfig: SyncConfig) => Promise<void>;
   onManualSync: () => Promise<void>;
   onDisconnect: () => void;
+  onImportPairingText: (rawText: string) => Promise<boolean>;
 }
 
 export function SyncModal({
@@ -43,6 +44,7 @@ export function SyncModal({
   onConnectAndSync,
   onManualSync,
   onDisconnect,
+  onImportPairingText,
 }: SyncModalProps) {
   const [tokenDraft, setTokenDraft] = useState(config.githubToken);
   const [includeAutoSync, setIncludeAutoSync] = useState(true);
@@ -50,6 +52,8 @@ export function SyncModal({
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [pairingUrl, setPairingUrl] = useState<string>("");
   const [copied, setCopied] = useState(false);
+  const [importDraft, setImportDraft] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
 
   useEffect(() => {
     setTokenDraft(config.githubToken);
@@ -107,6 +111,16 @@ export function SyncModal({
       setTimeout(() => setCopied(false), 2500);
     } catch {
       // clipboard blocked
+    }
+  };
+
+  const handleImportPairing = async () => {
+    setImportError(null);
+    const ok = await onImportPairingText(importDraft);
+    if (ok) {
+      setImportDraft("");
+    } else {
+      setImportError("引き継ぎURLの形式が正しくありません。「引き継ぎURLをコピー」した全文を貼り付けてください。");
     }
   };
 
@@ -292,6 +306,35 @@ export function SyncModal({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* SECTION 3: Paste Pairing URL (for iOS Home Screen PWA isolation) */}
+        <div className="card-subtle" style={{ marginTop: 14 }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 6, color: "#e2e8f0" }}>
+            ③ 引き継ぎURLを貼り付けて連動（iPhone / iPad ホーム画面アプリ用）
+          </div>
+          <p style={{ margin: "0 0 8px", fontSize: 12, color: "#94a3b8", lineHeight: 1.6 }}>
+            iPhone・iPadの「ホーム画面に追加」したアプリはSafariと保存領域が分かれるため、もう片方の端末からコピーした「引き継ぎURL」をここに貼るだけで確実に連動できます。
+          </p>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              type="text"
+              className="search-input"
+              placeholder="https://...#pair=... を貼り付け"
+              value={importDraft}
+              onChange={(e) => setImportDraft(e.target.value)}
+            />
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={!importDraft.trim() || syncing}
+              onClick={handleImportPairing}
+            >
+              連動する
+            </button>
+          </div>
+          {importError && (
+            <div style={{ marginTop: 6, fontSize: 12, color: "#fda4af" }}>{importError}</div>
+          )}
         </div>
       </div>
     </div>

@@ -114,33 +114,38 @@ export default function App() {
     [mergeRemoteProgress, showToast]
   );
 
+  const applyPairingBundle = useCallback(
+    async (bundle: NonNullable<ReturnType<typeof parsePairingFromHash>>) => {
+      skipNextAutoPushRef.current = true;
+      mergeRemoteProgress(bundle.progress);
+      if (bundle.geminiKey) {
+        setSavedGeminiKey(bundle.geminiKey);
+      }
+      if (bundle.githubToken) {
+        const nextCfg: SyncConfig = {
+          ...loadSyncConfig(),
+          provider: "github-gist",
+          githubToken: bundle.githubToken,
+          gistId: bundle.gistId ?? "",
+        };
+        saveSyncConfig(nextCfg);
+        setSyncConfig(nextCfg);
+        showToast("端末連動が完了しました！学習記録・自動同期・AI設定を引き継ぎました");
+        await runCloudSync(nextCfg, true);
+      } else {
+        showToast("学習記録を引き継ぎました！");
+      }
+    },
+    [mergeRemoteProgress, runCloudSync, showToast]
+  );
+
   // Receive QR / Pairing URL handoff (#pair=...) on iPhone, iPad, or PC
   useEffect(() => {
     const bundle = parsePairingFromHash(window.location.hash);
     if (!bundle) return;
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    skipNextAutoPushRef.current = true;
-    mergeRemoteProgress(bundle.progress);
-    if (bundle.geminiKey) {
-      setSavedGeminiKey(bundle.geminiKey);
-    }
-    if (bundle.githubToken) {
-      const nextCfg: SyncConfig = {
-        ...loadSyncConfig(),
-        provider: "github-gist",
-        githubToken: bundle.githubToken,
-        gistId: bundle.gistId ?? "",
-      };
-      saveSyncConfig(nextCfg);
-      setSyncConfig(nextCfg);
-      showToast("端末連動が完了しました！学習記録・自動同期・AI設定を引き継ぎました");
-      setTimeout(() => {
-        runCloudSync(nextCfg, true);
-      }, 400);
-    } else {
-      showToast("学習記録を引き継ぎました！");
-    }
-  }, [mergeRemoteProgress, runCloudSync, showToast]);
+    applyPairingBundle(bundle);
+  }, [applyPairingBundle]);
 
   // Pull latest cloud progress on startup and whenever returning to the app on iPhone/iPad
   useEffect(() => {
@@ -565,6 +570,15 @@ export default function App() {
           setSyncConfig(DEFAULT_SYNC_CONFIG);
           setSyncError(null);
           showToast("自動クラウド同期を解除しました");
+        }}
+        onImportPairingText={async (rawText) => {
+          const trimmed = rawText.trim();
+          const idx = trimmed.indexOf("#pair=");
+          const hash = idx >= 0 ? trimmed.slice(idx) : trimmed.startsWith("pair=") ? `#${trimmed}` : `#pair=${trimmed}`;
+          const bundle = parsePairingFromHash(hash);
+          if (!bundle) return false;
+          await applyPairingBundle(bundle);
+          return true;
         }}
       />
     </div>
