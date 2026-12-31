@@ -1,0 +1,19 @@
+{
+  "name": "政経パルス — 1分で分かる日本政治・世界行政",
+  "short_name": "政経パルス",
+  "description": "毎日1分で日本の政治・世界行政・他分野のつながりと流れが分かるニュース学習PWA",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
