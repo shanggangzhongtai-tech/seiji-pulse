@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DomainKey, GlossaryTerm, UserProgress } from "../types";
+import { mergeUserProgress } from "../utils/cloudSync";
 
 const STORAGE_KEY = "seiji-pulse-progress-v1";
 
@@ -125,6 +126,10 @@ export function useProgress() {
     });
   }, []);
 
+  const mergeRemoteProgress = useCallback((remote: Partial<UserProgress>) => {
+    setProgress((prev) => mergeUserProgress(prev, remote));
+  }, []);
+
   return {
     progress,
     streakDays,
@@ -133,5 +138,6 @@ export function useProgress() {
     addCustomTerm,
     toggleCompletedLesson,
     markQuizSolved,
+    mergeRemoteProgress,
   };
 }

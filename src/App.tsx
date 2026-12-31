@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookMarked,
+  Cloud,
+  CloudOff,
   Download,
   Flame,
   GitBranch,
@@ -8,16 +10,31 @@ import {
   History,
   MessageSquareText,
   Newspaper,
+  RefreshCw,
 } from "lucide-react";
 import { AiChatView } from "./components/AiChatView";
 import { ConnectionMapView } from "./components/ConnectionMapView";
 import { DigestView } from "./components/DigestView";
 import { KnowledgeView } from "./components/KnowledgeView";
 import { StudySpaceView } from "./components/StudySpaceView";
+import { SyncModal } from "./components/SyncModal";
 import { TimelineView } from "./components/TimelineView";
 import { SEED_DATA } from "./data/seedData";
 import { useProgress } from "./hooks/useProgress";
-import { answerWithKnowledgeEngine, askGeminiDirectly, getSavedGeminiKey } from "./utils/localQa";
+import {
+  DEFAULT_SYNC_CONFIG,
+  loadSyncConfig,
+  parsePairingFromHash,
+  saveSyncConfig,
+  syncWithCloud,
+  type SyncConfig,
+} from "./utils/cloudSync";
+import {
+  answerWithKnowledgeEngine,
+  askGeminiDirectly,
+  getSavedGeminiKey,
+  setSavedGeminiKey,
+} from "./utils/localQa";
 import type { AiQualityMode, AppDataPayload, ChatContextTarget, ChatMessage, DomainKey, GroundingSource } from "./types";
 
 type TabKey = "digest" | "graph" | "timeline" | "chat" | "knowledge" | "study";
@@ -47,6 +64,11 @@ export default function App() {
   const [sendingChat, setSendingChat] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncConfig, setSyncConfig] = useState<SyncConfig>(() => loadSyncConfig());
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const skipNextAutoPushRef = useRef(false);
 
   const {
     progress,
@@ -56,12 +78,96 @@ export default function App() {
     addCustomTerm,
     toggleCompletedLesson,
     markQuizSolved,
+    mergeRemoteProgress,
   } = useProgress();
+
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const syncConfigRef = useRef(syncConfig);
+  syncConfigRef.current = syncConfig;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 4200);
   }, []);
+
+  const runCloudSync = useCallback(
+    async (overrideConfig?: SyncConfig, silent = true) => {
+      const activeCfg = overrideConfig ?? syncConfigRef.current;
+      if (activeCfg.provider === "none") return;
+      setSyncing(true);
+      setSyncError(null);
+      try {
+        const { merged, updatedConfig } = await syncWithCloud(activeCfg, progressRef.current);
+        skipNextAutoPushRef.current = true;
+        mergeRemoteProgress(merged);
+        setSyncConfig(updatedConfig);
+        if (!silent) showToast("クラウドと同期しました（iPhone・iPad・PC連動OK）");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "同期に失敗しました";
+        setSyncError(msg);
+        if (!silent) showToast(msg);
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [mergeRemoteProgress, showToast]
+  );
+
+  // Receive QR / Pairing URL handoff (#pair=...) on iPhone, iPad, or PC
+  useEffect(() => {
+    const bundle = parsePairingFromHash(window.location.hash);
+    if (!bundle) return;
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    skipNextAutoPushRef.current = true;
+    mergeRemoteProgress(bundle.progress);
+    if (bundle.geminiKey) {
+      setSavedGeminiKey(bundle.geminiKey);
+    }
+    if (bundle.githubToken) {
+      const nextCfg: SyncConfig = {
+        ...loadSyncConfig(),
+        provider: "github-gist",
+        githubToken: bundle.githubToken,
+        gistId: bundle.gistId ?? "",
+      };
+      saveSyncConfig(nextCfg);
+      setSyncConfig(nextCfg);
+      showToast("端末連動が完了しました！学習記録・自動同期・AI設定を引き継ぎました");
+      setTimeout(() => {
+        runCloudSync(nextCfg, true);
+      }, 400);
+    } else {
+      showToast("学習記録を引き継ぎました！");
+    }
+  }, [mergeRemoteProgress, runCloudSync, showToast]);
+
+  // Pull latest cloud progress on startup and whenever returning to the app on iPhone/iPad
+  useEffect(() => {
+    if (syncConfig.provider !== "none") {
+      runCloudSync(syncConfig, true);
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && syncConfigRef.current.provider !== "none") {
+        runCloudSync(syncConfigRef.current, true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [syncConfig.provider, runCloudSync]);
+
+  // Auto-push whenever study progress changes (debounced 1.2s)
+  useEffect(() => {
+    if (syncConfig.provider === "none") return;
+    if (skipNextAutoPushRef.current) {
+      skipNextAutoPushRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      runCloudSync(syncConfigRef.current, true);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [progress, syncConfig.provider, runCloudSync]);
 
   // Load persisted data from Netlify Blobs via /api/digest
   useEffect(() => {
@@ -329,6 +435,20 @@ export default function App() {
                 <Download size={13} /> アプリ追加
               </button>
             )}
+            <button
+              className={`sync-chip ${syncConfig.provider !== "none" ? "connected" : ""}`}
+              onClick={() => setSyncOpen(true)}
+              title="iPhone・iPad・PCの学習データを連動"
+            >
+              {syncing ? (
+                <RefreshCw size={12} className="spin" />
+              ) : syncConfig.provider !== "none" ? (
+                <Cloud size={13} />
+              ) : (
+                <CloudOff size={13} />
+              )}
+              <span>{syncing ? "同期中" : syncConfig.provider !== "none" ? "同期ON" : "同期"}</span>
+            </button>
             <span className="streak-chip" title="連続学習日数">
               <Flame size={13} /> {streakDays}日
             </span>
@@ -428,6 +548,25 @@ export default function App() {
           );
         })}
       </nav>
+
+      <SyncModal
+        open={syncOpen}
+        onClose={() => setSyncOpen(false)}
+        config={syncConfig}
+        syncing={syncing}
+        syncError={syncError}
+        progress={progress}
+        onConnectAndSync={async (nextCfg) => {
+          setSyncConfig(nextCfg);
+          await runCloudSync(nextCfg, false);
+        }}
+        onManualSync={() => runCloudSync(syncConfig, false)}
+        onDisconnect={() => {
+          setSyncConfig(DEFAULT_SYNC_CONFIG);
+          setSyncError(null);
+          showToast("自動クラウド同期を解除しました");
+        }}
+      />
     </div>
   );
 }
