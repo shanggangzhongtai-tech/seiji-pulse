@@ -1,5 +1,5 @@
-const CACHE_NAME = "seiji-pulse-v2";
-const STATIC_ASSETS = ["./", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "seiji-pulse-v3";
+const STATIC_ASSETS = ["./", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

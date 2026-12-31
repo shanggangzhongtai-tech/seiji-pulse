@@ -74,10 +74,12 @@ textarea {
 }
 
 .brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 4px 18px rgba(56, 189, 248, 0.32), 0 0 0 1px rgba(129, 140, 248, 0.16);
+  object-fit: cover;
 }
 
 .brand-title {

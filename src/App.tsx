@@ -242,7 +242,7 @@ export default function App() {
       <header className="top-header">
         <div className="top-header-inner">
           <div className="brand">
-            <img src="./icon.svg" alt="政経パルス" className="brand-icon" />
+            <img src="./icon-192.png" alt="政経パルス" className="brand-icon" />
             <div>
               <div className="brand-title">政経パルス</div>
               <div className="brand-sub">1分で分かる日本政治・世界行政</div>
