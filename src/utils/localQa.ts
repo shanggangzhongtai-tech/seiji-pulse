@@ -138,8 +138,22 @@ export async function discoverBestGeminiModels(
         .filter((id) => id.includes("flash") && !id.includes("lite") && !id.includes("1.5"))
         .sort((a, b) => versionScore(b) - versionScore(a));
 
-      const pro = Array.from(new Set([...proModels, ...FALLBACK_PRO_MODELS]));
-      const flash = Array.from(new Set([...flashModels, ...FALLBACK_FLASH_MODELS]));
+      const flashLiteModels = ids
+        .filter((id) => id.includes("flash") && id.includes("lite"))
+        .sort((a, b) => versionScore(b) - versionScore(a));
+
+      // Keep top 2 Pro models first, then immediately fall back to top Flash (with deep thinking) so free-tier keys never stall on Pro 429s
+      const pro = Array.from(
+        new Set([
+          ...proModels.slice(0, 2),
+          ...flashModels.slice(0, 3),
+          ...FALLBACK_FLASH_MODELS,
+          ...flashLiteModels.slice(0, 2),
+        ])
+      );
+      const flash = Array.from(
+        new Set([...flashModels.slice(0, 4), ...FALLBACK_FLASH_MODELS, ...flashLiteModels.slice(0, 2)])
+      );
       discoveredModelsCache = { keyPrefix, pro, flash };
       return { pro, flash };
     }
@@ -245,13 +259,18 @@ ${question}
 
   let lastError: unknown;
 
-  for (const model of candidates.slice(0, 5)) {
+  for (const model of candidates.slice(0, 8)) {
     const attempts = webSearchEnabled ? [true, false] : [false];
     for (const useSearch of attempts) {
       try {
         const body: Record<string, unknown> = {
           contents: [{ parts: [{ text: prompt }] }],
         };
+        if (qualityMode === "pro" && model.includes("2.5-flash")) {
+          body.generationConfig = {
+            thinkingConfig: { thinkingBudget: 4096 },
+          };
+        }
         if (useSearch) {
           body.tools = [{ google_search: {} }];
         }
@@ -267,8 +286,8 @@ ${question}
         if (!res.ok) {
           const errText = await res.text().catch(() => "");
           lastError = new Error(`${model} HTTP ${res.status}: ${errText.slice(0, 140)}`);
-          // If search caused 400, retry same model without search; otherwise move to next candidate model
-          if (res.status === 400 && useSearch) continue;
+          // If search failed (400/403/429), retry same model without search before moving to next candidate
+          if (useSearch) continue;
           break;
         }
 

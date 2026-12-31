@@ -32,7 +32,7 @@ const NAV_ITEMS: Array<{ key: TabKey; label: string; shortLabel: string; icon: t
   { key: "timeline", label: "流れ", shortLabel: "流れ", icon: History },
   { key: "chat", label: "AI質問", shortLabel: "AI質問", icon: MessageSquareText },
   { key: "knowledge", label: "用語・知識", shortLabel: "用語", icon: BookMarked },
-  { key: "study", label: "勉強スペース", shortLabel: "勉強", icon: GraduationCap },
+  { key: "study", label: "勉強", shortLabel: "勉強", icon: GraduationCap },
 ];
 
 export default function App() {
