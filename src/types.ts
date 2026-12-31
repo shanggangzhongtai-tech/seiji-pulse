@@ -119,4 +119,39 @@ export interface UserProgress {
   customTerms: GlossaryTerm[];
   activeDates: string[]; // YYYY-MM-DD
   notesByTopic: Record<string, string>;
+  completedLessonIds: string[];
+  solvedQuizIds: string[];
+}
+
+export interface StudyLesson {
+  id: string;
+  chapter: "日本政治の基本" | "世界行政の基本";
+  stepNumber: number;
+  title: string;
+  readMinutes: number;
+  analogyTitle: string;
+  analogyBody: string;
+  keyPoints: string[];
+  newsConnection: string;
+  relatedNodeIds: string[];
+}
+
+export interface HistoryMilestone {
+  id: string;
+  year: string;
+  eraTag: "戦後秩序の誕生" | "日本の成長と変化" | "グローバル化" | "現代の転換点";
+  region: "国内" | "国際" | "国内×国際";
+  title: string;
+  whatHappened: string;
+  whyItMattersNow: string;
+  relatedNodeIds: string[];
+}
+
+export interface StudyQuizQuestion {
+  id: string;
+  category: "日本政治" | "世界行政" | "現代史";
+  question: string;
+  choices: string[];
+  correctIndex: number;
+  explanation: string;
 }

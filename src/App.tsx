@@ -4,6 +4,7 @@ import {
   Download,
   Flame,
   GitBranch,
+  GraduationCap,
   History,
   MessageSquareText,
   Newspaper,
@@ -12,24 +13,26 @@ import { AiChatView } from "./components/AiChatView";
 import { ConnectionMapView } from "./components/ConnectionMapView";
 import { DigestView } from "./components/DigestView";
 import { KnowledgeView } from "./components/KnowledgeView";
+import { StudySpaceView } from "./components/StudySpaceView";
 import { TimelineView } from "./components/TimelineView";
 import { SEED_DATA } from "./data/seedData";
 import { useProgress } from "./hooks/useProgress";
 import { answerWithKnowledgeEngine, askGeminiDirectly, getSavedGeminiKey } from "./utils/localQa";
 import type { AppDataPayload, ChatContextTarget, ChatMessage, DomainKey } from "./types";
 
-type TabKey = "digest" | "graph" | "timeline" | "chat" | "knowledge";
+type TabKey = "digest" | "graph" | "timeline" | "chat" | "knowledge" | "study";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
-const NAV_ITEMS: Array<{ key: TabKey; label: string; icon: typeof Newspaper }> = [
-  { key: "digest", label: "今日の1分", icon: Newspaper },
-  { key: "graph", label: "つながり図", icon: GitBranch },
-  { key: "timeline", label: "流れ", icon: History },
-  { key: "chat", label: "AI質問", icon: MessageSquareText },
-  { key: "knowledge", label: "用語・知識", icon: BookMarked },
+const NAV_ITEMS: Array<{ key: TabKey; label: string; shortLabel: string; icon: typeof Newspaper }> = [
+  { key: "digest", label: "今日の1分", shortLabel: "今日", icon: Newspaper },
+  { key: "graph", label: "つながり図", shortLabel: "つながり", icon: GitBranch },
+  { key: "timeline", label: "流れ", shortLabel: "流れ", icon: History },
+  { key: "chat", label: "AI質問", shortLabel: "AI質問", icon: MessageSquareText },
+  { key: "knowledge", label: "用語・知識", shortLabel: "用語", icon: BookMarked },
+  { key: "study", label: "勉強スペース", shortLabel: "勉強", icon: GraduationCap },
 ];
 
 export default function App() {
@@ -45,7 +48,15 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
-  const { progress, streakDays, toggleReadTopic, toggleMasteredTerm, addCustomTerm } = useProgress();
+  const {
+    progress,
+    streakDays,
+    toggleReadTopic,
+    toggleMasteredTerm,
+    addCustomTerm,
+    toggleCompletedLesson,
+    markQuizSolved,
+  } = useProgress();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -342,6 +353,16 @@ export default function App() {
             onAskAbout={handleAskAbout}
           />
         )}
+
+        {tab === "study" && (
+          <StudySpaceView
+            progress={progress}
+            onToggleLesson={toggleCompletedLesson}
+            onSolveQuiz={markQuizSolved}
+            onInspectInGraph={handleInspectInGraph}
+            onAskAbout={handleAskAbout}
+          />
+        )}
       </main>
 
       {/* Mobile Bottom Navigation */}
@@ -354,8 +375,8 @@ export default function App() {
               className={`bottom-nav-btn ${tab === item.key ? "active" : ""}`}
               onClick={() => setTab(item.key)}
             >
-              <Icon size={19} />
-              <span>{item.label}</span>
+              <Icon size={18} />
+              <span>{item.shortLabel}</span>
             </button>
           );
         })}

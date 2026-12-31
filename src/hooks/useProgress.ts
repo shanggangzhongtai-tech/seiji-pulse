@@ -15,6 +15,8 @@ const DEFAULT_PROGRESS: UserProgress = {
   customTerms: [],
   activeDates: [getTodayDateString()],
   notesByTopic: {},
+  completedLessonIds: [],
+  solvedQuizIds: [],
 };
 
 export function useProgress() {
@@ -98,11 +100,38 @@ export function useProgress() {
     return streak;
   }, [progress.activeDates]);
 
+  const toggleCompletedLesson = useCallback((lessonId: string) => {
+    setProgress((prev) => {
+      const exists = prev.completedLessonIds.includes(lessonId);
+      const completedLessonIds = exists
+        ? prev.completedLessonIds.filter((id) => id !== lessonId)
+        : [...prev.completedLessonIds, lessonId];
+      return {
+        ...prev,
+        completedLessonIds,
+        activeDates: Array.from(new Set([...prev.activeDates, getTodayDateString()])),
+      };
+    });
+  }, []);
+
+  const markQuizSolved = useCallback((quizId: string) => {
+    setProgress((prev) => {
+      if (prev.solvedQuizIds.includes(quizId)) return prev;
+      return {
+        ...prev,
+        solvedQuizIds: [...prev.solvedQuizIds, quizId],
+        activeDates: Array.from(new Set([...prev.activeDates, getTodayDateString()])),
+      };
+    });
+  }, []);
+
   return {
     progress,
     streakDays,
     toggleReadTopic,
     toggleMasteredTerm,
     addCustomTerm,
+    toggleCompletedLesson,
+    markQuizSolved,
   };
 }
