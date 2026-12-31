@@ -125,19 +125,31 @@ export default function App() {
     }
   };
 
+  const scrollToTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const handleSelectTab = useCallback(
+    (nextTab: TabKey) => {
+      setTab(nextTab);
+      scrollToTop();
+    },
+    [scrollToTop]
+  );
+
   const handleInspectInGraph = (nodeIds: string[]) => {
     setHighlightedNodeIds(nodeIds);
-    setTab("graph");
+    handleSelectTab("graph");
   };
 
   const handleOpenStory = (storyId: string) => {
     setFocusedStoryId(storyId);
-    setTab("timeline");
+    handleSelectTab("timeline");
   };
 
   const handleAskAbout = (target: ChatContextTarget) => {
     setChatContext(target);
-    setTab("chat");
+    handleSelectTab("chat");
   };
 
   const handleSendMessage = async (question: string) => {
@@ -252,7 +264,16 @@ export default function App() {
       {/* Sticky Header */}
       <header className="top-header">
         <div className="top-header-inner">
-          <div className="brand">
+          <div
+            className="brand"
+            role="button"
+            tabIndex={0}
+            style={{ cursor: "pointer" }}
+            onClick={() => handleSelectTab("digest")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") handleSelectTab("digest");
+            }}
+          >
             <img src="./icon-192.png" alt="政経パルス" className="brand-icon" />
             <div>
               <div className="brand-title">政経パルス</div>
@@ -267,7 +288,7 @@ export default function App() {
                 <button
                   key={item.key}
                   className={`nav-pill ${tab === item.key ? "active" : ""}`}
-                  onClick={() => setTab(item.key)}
+                  onClick={() => handleSelectTab(item.key)}
                 >
                   <Icon size={15} />
                   {item.label}
@@ -373,7 +394,7 @@ export default function App() {
             <button
               key={item.key}
               className={`bottom-nav-btn ${tab === item.key ? "active" : ""}`}
-              onClick={() => setTab(item.key)}
+              onClick={() => handleSelectTab(item.key)}
             >
               <Icon size={18} />
               <span>{item.shortLabel}</span>
