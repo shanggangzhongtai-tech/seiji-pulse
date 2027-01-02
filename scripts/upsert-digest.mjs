@@ -63,28 +63,33 @@ const word = {
   addedDate: date,
 };
 
+const normalizeTopic = (t, idx, prefix) => ({
+  id: t.id || `${date}-${prefix}-${idx + 1}`,
+  domain: VALID_DOMAINS.has(t.domain) ? t.domain : "japan-politics",
+  region: t.region === "国内" || t.region === "国際" || t.region === "国内×国際" ? t.region : "国内×国際",
+  title: String(t.title || "").trim(),
+  summary: String(t.summary || "").trim(),
+  structurePoint: String(t.structurePoint || "").trim(),
+  lifeImpact: String(t.lifeImpact || "").trim(),
+  impactLevel: t.impactLevel === 1 || t.impactLevel === 2 || t.impactLevel === 3 ? t.impactLevel : 3,
+  relatedNodeIds: Array.isArray(t.relatedNodeIds)
+    ? t.relatedNodeIds.filter((id) => VALID_NODES.has(id))
+    : ["jp-diet", "life-prices"],
+  relatedStoryId: VALID_STORIES.has(t.relatedStoryId) ? t.relatedStoryId : "story-jp-fiscal",
+  keyTerms: Array.isArray(t.keyTerms) ? t.keyTerms.map(String) : [],
+  sources: Array.isArray(t.sources) ? t.sources.map(String) : ["Antigravity自動ダイジェスト"],
+});
+
 const normalizedDigest = {
   date,
   headline: String(rawEntry.headline || rawEntry.topics[0]?.title || "").trim(),
   readMinutes: Number(rawEntry.readMinutes) || 2,
   generatedBy: "ai-gateway",
   updatedAt: new Date().toISOString(),
-  topics: rawEntry.topics.slice(0, 3).map((t, idx) => ({
-    id: t.id || `${date}-ag-${idx + 1}`,
-    domain: VALID_DOMAINS.has(t.domain) ? t.domain : "japan-politics",
-    region: t.region === "国内" || t.region === "国際" || t.region === "国内×国際" ? t.region : "国内×国際",
-    title: String(t.title || "").trim(),
-    summary: String(t.summary || "").trim(),
-    structurePoint: String(t.structurePoint || "").trim(),
-    lifeImpact: String(t.lifeImpact || "").trim(),
-    impactLevel: t.impactLevel === 1 || t.impactLevel === 2 || t.impactLevel === 3 ? t.impactLevel : 3,
-    relatedNodeIds: Array.isArray(t.relatedNodeIds)
-      ? t.relatedNodeIds.filter((id) => VALID_NODES.has(id))
-      : ["jp-diet", "life-prices"],
-    relatedStoryId: VALID_STORIES.has(t.relatedStoryId) ? t.relatedStoryId : "story-jp-fiscal",
-    keyTerms: Array.isArray(t.keyTerms) ? t.keyTerms.map(String) : [],
-    sources: Array.isArray(t.sources) ? t.sources.map(String) : ["Antigravity自動ダイジェスト"],
-  })),
+  topics: rawEntry.topics.slice(0, 12).map((t, idx) => normalizeTopic(t, idx, "ag")),
+  extraTopics: Array.isArray(rawEntry.extraTopics)
+    ? rawEntry.extraTopics.slice(0, 9).map((t, idx) => normalizeTopic(t, idx, "ag-extra"))
+    : [],
   wordOfTheDay: word,
 };
 

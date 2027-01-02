@@ -495,14 +495,22 @@ function buildRssDigest(today, rssItems, existingData) {
   const picked = [jpItem, worldItem, econOrThird].filter(Boolean).slice(0, 3);
   if (picked.length === 0) return null;
 
-  const topics = picked.map((item, idx) => {
+  const pickedSet = new Set(picked);
+  const remaining = uniqueItems.filter((i) => !pickedSet.has(i));
+  const extraJp = remaining.find((i) => i.source === "NHK政治" || i.source === "GoogleNews政治");
+  const extraWorld = remaining.find((i) => i !== extraJp && (i.source === "NHK国際" || i.source === "GoogleNews国際"));
+  const extraMix = remaining.find((i) => i !== extraJp && i !== extraWorld && i.source === "NHK経済") ??
+    remaining.find((i) => i !== extraJp && i !== extraWorld);
+  const extraPicked = [extraJp, extraWorld, extraMix].filter(Boolean).slice(0, 3);
+
+  const toTopicObj = (item, idx, prefix) => {
     const meta = classifyTopicMeta(item.title, item.desc, item.defaultDomain, item.defaultRegion);
     const summaryText =
       item.desc && item.desc.length >= 25
         ? item.desc.slice(0, 165) + (item.desc.length > 165 ? "…" : "")
         : `${item.source}の最新報道として「${item.title}」が伝えられました。関連する国内政策や国際関係の動きとして注目されています。`;
     return {
-      id: `${today}-rss-${idx + 1}`,
+      id: `${today}-${prefix}-${idx + 1}`,
       domain: meta.domain,
       region: meta.region,
       title: item.title.slice(0, 48),
@@ -515,7 +523,10 @@ function buildRssDigest(today, rssItems, existingData) {
       keyTerms: [item.source],
       sources: [item.source],
     };
-  });
+  };
+
+  const topics = picked.map((item, idx) => toTopicObj(item, idx, "rss"));
+  const extraTopics = extraPicked.map((item, idx) => toTopicObj(item, idx, "rss-extra"));
 
   const wordOfTheDay = pickNextWordOfTheDay(existingData, today);
   const headline = topics
@@ -530,6 +541,7 @@ function buildRssDigest(today, rssItems, existingData) {
     generatedBy: "seed",
     updatedAt: new Date().toISOString(),
     topics,
+    extraTopics,
     wordOfTheDay,
   };
 }

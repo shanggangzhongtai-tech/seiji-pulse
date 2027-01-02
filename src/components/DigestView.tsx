@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -5,6 +6,7 @@ import {
   GitBranch,
   Headphones,
   MessageSquareText,
+  Plus,
   RefreshCw,
   Sparkles,
   Square,
@@ -12,7 +14,7 @@ import {
 } from "lucide-react";
 import { DOMAIN_META } from "../data/seedData";
 import { useSpeechBriefing } from "../hooks/useSpeechBriefing";
-import type { ChatContextTarget, DailyDigest, DigestTopic } from "../types";
+import type { ChatContextTarget, DailyDigest, DigestTopic, TopicRegion } from "../types";
 
 interface DigestViewProps {
   digests: DailyDigest[];
@@ -26,9 +28,13 @@ interface DigestViewProps {
   onRefresh: () => void;
   refreshing: boolean;
   aiAvailable: boolean;
+  onLoadMoreTopics: (date: string, region: TopicRegion | "すべて") => Promise<void>;
+  loadingMoreRegion: TopicRegion | "すべて" | null;
+  hasGeminiKey: boolean;
 }
 
 const SPEEDS = [1.0, 1.25, 1.5, 2.0];
+const REGIONS: TopicRegion[] = ["国内", "国内×国際", "国際"];
 
 export function DigestView({
   digests,
@@ -42,15 +48,42 @@ export function DigestView({
   onRefresh,
   refreshing,
   aiAvailable,
+  onLoadMoreTopics,
+  loadingMoreRegion,
+  hasGeminiKey,
 }: DigestViewProps) {
+  const [regionFilter, setRegionFilter] = useState<TopicRegion | "すべて">("すべて");
   const digest = digests.find((d) => d.date === selectedDate) ?? digests[0];
   const speech = useSpeechBriefing(digest);
+
+  const regionCounts = useMemo(() => {
+    const counts: Record<TopicRegion, number> = { 国内: 0, "国内×国際": 0, 国際: 0 };
+    for (const t of digest?.topics ?? []) {
+      counts[t.region] = (counts[t.region] ?? 0) + 1;
+    }
+    return counts;
+  }, [digest]);
+
+  const extraCounts = useMemo(() => {
+    const counts: Record<TopicRegion, number> = { 国内: 0, "国内×国際": 0, 国際: 0 };
+    for (const t of digest?.extraTopics ?? []) {
+      counts[t.region] = (counts[t.region] ?? 0) + 1;
+    }
+    return counts;
+  }, [digest]);
+
+  const visibleTopics = useMemo(() => {
+    const list = digest?.topics ?? [];
+    if (regionFilter === "すべて") return list;
+    return list.filter((t) => t.region === regionFilter);
+  }, [digest, regionFilter]);
 
   if (!digest) {
     return <div className="card">ダイジェストを読み込んでいます...</div>;
   }
 
   const readCountToday = digest.topics.filter((t) => readTopicIds.includes(t.id)).length;
+  const totalExtras = extraCounts["国内"] + extraCounts["国内×国際"] + extraCounts["国際"];
 
   const askTopic = (topic: DigestTopic) => {
     onAskAbout({
@@ -165,9 +198,37 @@ export function DigestView({
         <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.45 }}>{digest.headline}</div>
       </div>
 
-      {/* 3 Curated Topic Cards */}
+      {/* Region Filter Strip */}
+      <div
+        className="chip-row"
+        style={{
+          marginBottom: 14,
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <div className="chip-row">
+          <button
+            className={`filter-chip ${regionFilter === "すべて" ? "active" : ""}`}
+            onClick={() => setRegionFilter("すべて")}
+          >
+            すべて（{digest.topics.length}件）
+          </button>
+          {REGIONS.map((reg) => (
+            <button
+              key={reg}
+              className={`filter-chip ${regionFilter === reg ? "active" : ""}`}
+              onClick={() => setRegionFilter(reg)}
+            >
+              {reg}（{regionCounts[reg]}件）
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Curated + Expanded Topic Cards */}
       <div className="digest-grid">
-        {digest.topics.map((topic) => {
+        {visibleTopics.map((topic) => {
           const domain = DOMAIN_META[topic.domain];
           const isRead = readTopicIds.includes(topic.id);
           const isSpeaking = speech.activeSegmentId === topic.id;
@@ -267,6 +328,84 @@ export function DigestView({
             </article>
           );
         })}
+      </div>
+
+      {/* Load More Topics Panel */}
+      <div
+        className="card"
+        style={{
+          marginTop: 14,
+          borderColor: "rgba(56, 189, 248, 0.28)",
+          background: "linear-gradient(135deg, rgba(14,165,233,0.08), rgba(19,29,51,0.96))",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+            marginBottom: 8,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#e0f2fe" }}>
+              もっと読む（分野ごとにトピックを追加）
+            </div>
+            <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+              {totalExtras > 0
+                ? `この日の追加ニュースが ${totalExtras} 件あります。さらに押すとAIが最新ニュースを追加で調べて増やします。`
+                : hasGeminiKey
+                  ? "ボタンを押すとAIが既出と重複しない最新ニュースを調べてこの日に追加します。"
+                  : "AI質問タブでGemini APIキーを設定すると、ここから無制限に追加トピックを増やせます。"}
+            </div>
+          </div>
+        </div>
+
+        <div className="chip-row">
+          {REGIONS.map((reg) => {
+            const extraN = extraCounts[reg];
+            const isBusy = loadingMoreRegion === reg;
+            return (
+              <button
+                key={reg}
+                className="btn btn-sm"
+                disabled={loadingMoreRegion !== null}
+                onClick={() => onLoadMoreTopics(digest.date, reg)}
+              >
+                {isBusy ? (
+                  <RefreshCw size={13} className="spin" />
+                ) : extraN > 0 ? (
+                  <Plus size={13} />
+                ) : (
+                  <Sparkles size={13} />
+                )}
+                {isBusy
+                  ? `${reg}を取得中...`
+                  : extraN > 0
+                    ? `${reg}を追加（+${extraN}）`
+                    : `${reg}をAIで追加`}
+              </button>
+            );
+          })}
+          <button
+            className="btn btn-sm btn-primary"
+            disabled={loadingMoreRegion !== null}
+            onClick={() => onLoadMoreTopics(digest.date, "すべて")}
+          >
+            {loadingMoreRegion === "すべて" ? (
+              <RefreshCw size={13} className="spin" />
+            ) : (
+              <Plus size={13} />
+            )}
+            {loadingMoreRegion === "すべて"
+              ? "3分野を追加中..."
+              : totalExtras > 0
+                ? `3分野まとめて追加（+${totalExtras}）`
+                : "3分野まとめてAI追加（+3）"}
+          </button>
+        </div>
       </div>
 
       {/* Word of the Day */}

@@ -1,4 +1,11 @@
-import type { AppDataPayload, DailyDigest, DomainKey, GlossaryTerm } from "../types";
+import type {
+  AppDataPayload,
+  DailyDigest,
+  DigestTopic,
+  DomainKey,
+  GlossaryTerm,
+  TopicRegion,
+} from "../types";
 import { discoverBestGeminiModels } from "./localQa";
 
 const LOCAL_DIGESTS_KEY = "seiji-pulse-local-digests-v1";
@@ -54,9 +61,22 @@ export async function fetchPublishedFeed(): Promise<PublishedFeedPayload | null>
   return null;
 }
 
+function mergeTopicLists(primary: DigestTopic[], secondary: DigestTopic[]): DigestTopic[] {
+  const seen = new Set<string>();
+  const out: DigestTopic[] = [];
+  for (const t of [...primary, ...secondary]) {
+    const key = t.id || t.title.slice(0, 18);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
 /**
  * Merges seed data, published GitHub Actions feed, Netlify API data, and local AI-generated digests.
- * Guarantees newest-first date ordering AND automatically registers every day's wordOfTheDay into glossary.
+ * Preserves user-expanded topics and extraTopics cleanly while registering every Word of the Day into glossary.
  */
 export function mergeFeedIntoAppData(
   base: AppDataPayload,
@@ -69,9 +89,29 @@ export function mergeFeedIntoAppData(
   }
   for (const d of extraDigests) {
     const prev = digestByDate.get(d.date);
-    if (!prev || d.generatedBy === "ai-gateway" || (d.updatedAt ?? "") >= (prev.updatedAt ?? "")) {
+    if (!prev) {
       digestByDate.set(d.date, d);
+      continue;
     }
+    const useIncomingPrimary =
+      d.topics.length > prev.topics.length ||
+      d.generatedBy === "ai-gateway" ||
+      (d.updatedAt ?? "") >= (prev.updatedAt ?? "");
+    const primary = useIncomingPrimary ? d : prev;
+    const secondary = useIncomingPrimary ? prev : d;
+    const mergedTopics = mergeTopicLists(primary.topics, secondary.topics);
+    const shownIds = new Set(mergedTopics.map((t) => t.id));
+    const mergedExtras = mergeTopicLists(
+      primary.extraTopics ?? [],
+      secondary.extraTopics ?? []
+    ).filter((t) => !shownIds.has(t.id));
+
+    digestByDate.set(d.date, {
+      ...primary,
+      topics: mergedTopics,
+      extraTopics: mergedExtras,
+      readMinutes: Math.max(2, Math.round(mergedTopics.length * 0.7)),
+    });
   }
 
   const digests = Array.from(digestByDate.values())
@@ -284,4 +324,157 @@ domainは japan-politics / world-governance / economy-trade / security / daily-l
   }
 
   throw lastErr ?? new Error("本日のダイジェスト生成に失敗しました");
+}
+
+/**
+ * Generates additional non-duplicate topics on demand for a chosen region ("国内" | "国内×国際" | "国際" | "すべて").
+ */
+export async function generateMoreTopicsClientSide(
+  apiKey: string,
+  targetDigest: DailyDigest,
+  targetRegion: TopicRegion | "すべて",
+  currentData: AppDataPayload
+): Promise<DigestTopic[]> {
+  const { flash } = await discoverBestGeminiModels(apiKey);
+  const candidates = Array.from(
+    new Set([...flash.slice(0, 4), "gemini-3.8-flash", "gemini-2.5-flash"])
+  );
+
+  const existingTitles = [
+    ...targetDigest.topics.map((t) => t.title),
+    ...(targetDigest.extraTopics ?? []).map((t) => t.title),
+  ].join("\n- ");
+
+  const countInstruction =
+    targetRegion === "すべて"
+      ? "「国内」1件、「国内×国際」1件、「国際」1件の合計3件"
+      : `必ず region が「${targetRegion}」のニュースを2件`;
+
+  const prompt = `あなたは「1分で分かる日本政治・世界行政ナビ」の編集長です。
+対象日付（日本時間）: ${targetDigest.date}
+
+ユーザーが「もっと読みたい」とリクエストしたため、Google検索を使って ${targetDigest.date} 前後の最新ニュースから、**既出トピックと絶対に重複しない**追加トピックを作成してください。
+
+作成する件数と区分:
+${countInstruction}
+
+すでに表示済みのトピック（これらと重複する話題は絶対に選ばないこと）:
+- ${existingTitles}
+
+利用可能な相関図ノードID:
+us-tariff, wto-rules, eu-strategy, us-foreign, un-sc, mideast-energy, jp-export, jp-diet, jp-budget, jp-tax-cut, life-prices
+
+利用可能なストーリーID:
+story-jp-fiscal, story-trade-realignment, story-global-order
+
+以下のJSON形式だけを出力してください（前後の説明文不要）:
+{
+  "topics": [
+    {
+      "domain": "japan-politics | world-governance | economy-trade | security | daily-life | tech-energy",
+      "region": "国内 | 国内×国際 | 国際",
+      "title": "30〜44文字の分かりやすい見出し",
+      "summary": "何が起きたか2〜3文（110〜160文字）",
+      "structurePoint": "背景・政治や国際機関の仕組みとのつながり（90〜130文字）",
+      "lifeImpact": "私たちの生活・物価・仕事への影響（60〜100文字）",
+      "impactLevel": 2,
+      "relatedNodeIds": ["jp-diet", "life-prices"],
+      "relatedStoryId": "story-jp-fiscal",
+      "keyTerms": ["用語1", "用語2"],
+      "sources": ["報道"]
+    }
+  ]
+}`;
+
+  const validDomains = new Set<DomainKey>([
+    "japan-politics",
+    "world-governance",
+    "economy-trade",
+    "security",
+    "daily-life",
+    "tech-energy",
+  ]);
+  const validNodes = new Set(currentData.graph.nodes.map((n) => n.id));
+
+  let lastErr: unknown;
+  for (const model of candidates) {
+    for (const useSearch of [true, false]) {
+      try {
+        const body: Record<string, unknown> = {
+          contents: [{ parts: [{ text: prompt }] }],
+        };
+        if (useSearch) {
+          body.tools = [{ google_search: {} }];
+        } else {
+          body.generationConfig = { responseMimeType: "application/json" };
+        }
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        );
+        if (!res.ok) {
+          lastErr = new Error(`${model} HTTP ${res.status}`);
+          if (useSearch) continue;
+          break;
+        }
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText = (json.candidates?.[0]?.content?.parts ?? [])
+          .map((p) => p.text ?? "")
+          .join("\n")
+          .trim();
+
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) continue;
+        const parsed = JSON.parse(jsonMatch[0]) as {
+          topics?: Array<{
+            domain: DomainKey;
+            region: TopicRegion;
+            title: string;
+            summary: string;
+            structurePoint: string;
+            lifeImpact: string;
+            impactLevel?: number;
+            relatedNodeIds?: string[];
+            relatedStoryId?: string;
+            keyTerms?: string[];
+            sources?: string[];
+          }>;
+        };
+        if (!Array.isArray(parsed.topics) || parsed.topics.length === 0) continue;
+
+        return parsed.topics.slice(0, 3).map((t, idx) => ({
+          id: `${targetDigest.date}-more-${Date.now()}-${idx + 1}`,
+          domain: validDomains.has(t.domain) ? t.domain : "japan-politics",
+          region:
+            targetRegion !== "すべて"
+              ? targetRegion
+              : t.region === "国内" || t.region === "国内×国際" || t.region === "国際"
+                ? t.region
+                : "国内×国際",
+          title: t.title,
+          summary: t.summary,
+          structurePoint: t.structurePoint,
+          lifeImpact: t.lifeImpact,
+          impactLevel:
+            t.impactLevel === 1 || t.impactLevel === 2 || t.impactLevel === 3
+              ? t.impactLevel
+              : 2,
+          relatedNodeIds: (t.relatedNodeIds ?? []).filter((id) => validNodes.has(id)),
+          relatedStoryId: t.relatedStoryId,
+          keyTerms: t.keyTerms ?? [],
+          sources: t.sources ?? (useSearch ? ["Google最新検索・AI追加"] : ["AI追加解説"]),
+        }));
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  }
+
+  throw lastErr ?? new Error("追加トピックの取得に失敗しました");
 }

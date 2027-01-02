@@ -37,13 +37,23 @@ import {
 } from "./utils/localQa";
 import {
   fetchPublishedFeed,
+  generateMoreTopicsClientSide,
   generateTodayDigestClientSide,
   getTodayJstDate,
   loadLocalDigests,
   mergeFeedIntoAppData,
   saveLocalDigest,
 } from "./utils/liveDigest";
-import type { AiQualityMode, AppDataPayload, ChatContextTarget, ChatMessage, DomainKey, GroundingSource } from "./types";
+import type {
+  AiQualityMode,
+  AppDataPayload,
+  ChatContextTarget,
+  ChatMessage,
+  DailyDigest,
+  DomainKey,
+  GroundingSource,
+  TopicRegion,
+} from "./types";
 
 type TabKey = "digest" | "graph" | "timeline" | "chat" | "knowledge" | "study";
 
@@ -70,6 +80,7 @@ export default function App() {
     return initial.digests[0]?.date ?? SEED_DATA.digests[0].date;
   });
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMoreRegion, setLoadingMoreRegion] = useState<TopicRegion | "すべて" | null>(null);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<string[]>([]);
   const [focusedStoryId, setFocusedStoryId] = useState<string | null>(null);
   const [chatContext, setChatContext] = useState<ChatContextTarget | null>(null);
@@ -304,6 +315,67 @@ export default function App() {
       showToast("最新公開版のダイジェストを表示しています");
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleLoadMoreTopics = async (date: string, region: TopicRegion | "すべて") => {
+    const targetDigest = data.digests.find((d) => d.date === date);
+    if (!targetDigest) return;
+
+    // 1. Instantly reveal bundled reserve topics if available for the chosen region
+    const extras = targetDigest.extraTopics ?? [];
+    const matchingExtras =
+      region === "すべて" ? extras : extras.filter((t) => t.region === region);
+
+    if (matchingExtras.length > 0) {
+      const toAdd = region === "すべて" ? matchingExtras : matchingExtras.slice(0, 2);
+      const addIds = new Set(toAdd.map((t) => t.id));
+      const updatedDigest: DailyDigest = {
+        ...targetDigest,
+        topics: [...targetDigest.topics, ...toAdd],
+        extraTopics: extras.filter((t) => !addIds.has(t.id)),
+        readMinutes: Math.max(2, Math.round((targetDigest.topics.length + toAdd.length) * 0.7)),
+        updatedAt: new Date().toISOString(),
+      };
+      const updatedLocal = saveLocalDigest(updatedDigest);
+      setData((prev) => mergeFeedIntoAppData(prev, updatedLocal));
+      showToast(
+        region === "すべて"
+          ? `3分野の追加トピックを ${toAdd.length} 件表示しました！`
+          : `「${region}」の追加トピックを ${toAdd.length} 件表示しました！`
+      );
+      return;
+    }
+
+    // 2. Otherwise use saved Gemini API key to fetch fresh non-duplicate topics on demand!
+    const savedKey = getSavedGeminiKey();
+    if (!savedKey) {
+      showToast("追加トピックのAI取得には「AI質問」タブから無料Gemini APIキーを設定してください");
+      return;
+    }
+
+    setLoadingMoreRegion(region);
+    try {
+      const aiTopics = await generateMoreTopicsClientSide(savedKey, targetDigest, region, data);
+      const updatedDigest: DailyDigest = {
+        ...targetDigest,
+        topics: [...targetDigest.topics, ...aiTopics],
+        readMinutes: Math.max(2, Math.round((targetDigest.topics.length + aiTopics.length) * 0.7)),
+        updatedAt: new Date().toISOString(),
+      };
+      const updatedLocal = saveLocalDigest(updatedDigest);
+      setData((prev) => mergeFeedIntoAppData(prev, updatedLocal));
+      showToast(
+        region === "すべて"
+          ? `AIが3分野の最新トピックを ${aiTopics.length} 件追加しました！`
+          : `AIが「${region}」の最新トピックを ${aiTopics.length} 件追加しました！`
+      );
+    } catch (err) {
+      showToast(
+        `追加トピックのAI取得に失敗しました（${err instanceof Error ? err.message.slice(0, 50) : "通信エラー"}）`
+      );
+    } finally {
+      setLoadingMoreRegion(null);
     }
   };
 
@@ -549,6 +621,9 @@ export default function App() {
             onRefresh={handleRefreshDigest}
             refreshing={refreshing}
             aiAvailable={Boolean(data.aiAvailable)}
+            onLoadMoreTopics={handleLoadMoreTopics}
+            loadingMoreRegion={loadingMoreRegion}
+            hasGeminiKey={Boolean(getSavedGeminiKey())}
           />
         )}
 

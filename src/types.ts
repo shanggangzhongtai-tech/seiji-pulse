@@ -6,10 +6,12 @@ export type DomainKey =
   | "daily-life"
   | "tech-energy";
 
+export type TopicRegion = "国内" | "国内×国際" | "国際";
+
 export interface DigestTopic {
   id: string;
   domain: DomainKey;
-  region: "国内" | "国際" | "国内×国際";
+  region: TopicRegion;
   title: string;
   summary: string;
   structurePoint: string;
@@ -38,6 +40,7 @@ export interface DailyDigest {
   generatedBy: "seed" | "ai-gateway";
   updatedAt: string;
   topics: DigestTopic[];
+  extraTopics?: DigestTopic[];
   wordOfTheDay: GlossaryTerm;
 }
 
