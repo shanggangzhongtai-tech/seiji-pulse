@@ -1,9 +1,9 @@
-name: Daily 21:00 JST News Update & Deploy
+name: Daily 21:30 JST News Fallback & Deploy
 
 on:
   schedule:
-    # 12:00 UTC = 21:00 JST (every day)
-    - cron: "0 12 * * *"
+    # 12:30 UTC = 21:30 JST (runs 30 min after Antigravity 21:00 JST digest as automatic fallback if PC was offline)
+    - cron: "30 12 * * *"
   workflow_dispatch:
 
 permissions:
