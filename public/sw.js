@@ -1,4 +1,4 @@
-const CACHE_NAME = "seiji-pulse-v9";
+const CACHE_NAME = "seiji-pulse-v10";
 const STATIC_ASSETS = ["./", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -19,7 +19,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.pathname.includes("/api/") || event.request.method !== "GET") {
+  if (url.pathname.includes("/api/") || url.pathname.includes("/data/") || event.request.method !== "GET") {
     return;
   }
   event.respondWith(

@@ -72,7 +72,7 @@ export function DigestView({
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <div className="chip-row">
-            {digests.slice(0, 5).map((d) => (
+            {digests.slice(0, 7).map((d) => (
               <button
                 key={d.date}
                 className={`filter-chip ${d.date === digest.date ? "active" : ""}`}

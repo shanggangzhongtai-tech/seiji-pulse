@@ -51,6 +51,146 @@ export const DOMAIN_META: Record<
 export const SEED_DATA: AppDataPayload = {
   digests: [
     {
+      date: "2027-01-02",
+      headline: "通常国会1月21日召集へ調整、米・イスラエル軍がイラン攻撃開始、北米関税摩擦も激化",
+      readMinutes: 2,
+      generatedBy: "seed",
+      updatedAt: "2027-01-02T20:15:00+09:00",
+      topics: [
+        {
+          id: "2027-01-02-jp-diet",
+          domain: "japan-politics",
+          region: "国内",
+          title: "通常国会を1月21日召集へ調整、第2次補正と過去最大151.7兆円予算案が焦点",
+          summary:
+            "政府・与党は2027年の通常国会を1月21日召集を軸に調整しています。序盤はガソリン補助金継続や災害復旧を盛り込んだ2026年度第2次補正予算案を審議し、続いて過去最大の2027年度当初予算案の年度内成立を目指します。",
+          structurePoint:
+            "少数与党のもとでは与党単独で予算や法案を通せないため、野党との政策協議や修正要求への対応が国会運営のカギを握ります。政治資金をめぐる追及も並行する見通しです。",
+          lifeImpact:
+            "ガソリン補助金や防災支援の継続、さらに4月からの食料品消費税減税の財源・実務がスムーズに進むかがこの通常国会で決まります。",
+          impactLevel: 3,
+          relatedNodeIds: ["jp-diet", "jp-budget", "jp-tax-cut", "life-prices"],
+          relatedStoryId: "story-jp-fiscal",
+          keyTerms: ["少数与党", "通常国会", "第2次補正予算"],
+          sources: ["朝日放送・主要報道"],
+        },
+        {
+          id: "2027-01-02-iran-strike",
+          domain: "security",
+          region: "国際",
+          title: "米・イスラエル軍がイランへの攻撃を開始、日本政府も邦人保護を指示",
+          summary:
+            "イスラエル軍とアメリカ軍がイラン全土への攻撃を開始したと発表し、首都テヘランなど複数都市で爆発音が確認されたとロイター等が報じました。中東情勢が急激に緊迫化し、高市首相も邦人保護に万全を期すよう指示しています。",
+          structurePoint:
+            "年末の米・イスラエル首脳会談で確認された対イラン連携が実力行使へと発展した形です。国連安保理は大国の拒否権構造のため即時停戦の歯止めをかけにくく、地域紛争の拡大が懸念されます。",
+          lifeImpact:
+            "中東（ホルムズ海峡）は日本の原油輸入の約9割が通る大動脈のため、攻撃が長引くと原油高を通じてガソリン代・電気ガス代・輸送費に直撃します。",
+          impactLevel: 3,
+          relatedNodeIds: ["us-foreign", "mideast-energy", "un-sc", "life-prices"],
+          relatedStoryId: "story-global-order",
+          keyTerms: ["ホルムズ海峡", "邦人保護", "国連安保理・拒否権"],
+          sources: ["ロイター・国内報道"],
+        },
+        {
+          id: "2027-01-02-canada-tariff",
+          domain: "economy-trade",
+          region: "国内×国際",
+          title: "米国のカナダ製自動車関税引き上げ方針（25%→35%）にカナダが対抗措置を検討",
+          summary:
+            "トランプ米政権がカナダ製の自動車・部品に対する関税を25%から35%へ引き上げる方針を示したのに対し、カナダのカーニー首相や政府内が報復関税など対抗措置の検討に入ったと報じられました。",
+          structurePoint:
+            "本来は自由貿易圏である北米（USMCA）の同盟国に対しても関税を交渉カードに使う保護主義が強まっており、WTOの多国間貿易ルールからの離脱傾向が一段と鮮明です。",
+          lifeImpact:
+            "日本の自動車メーカーもカナダやメキシコに北米向け工場を持っているため、部品・車両の関税上昇は輸出企業の収益や国内賃上げにも波及します。",
+          impactLevel: 3,
+          relatedNodeIds: ["us-tariff", "wto-rules", "jp-export", "life-prices"],
+          relatedStoryId: "story-trade-realignment",
+          keyTerms: ["報復関税", "保護主義", "USTR"],
+          sources: ["国際経済報道"],
+        },
+      ],
+      wordOfTheDay: {
+        id: "term-minority-gov",
+        term: "少数与党（しょうすうよとう）",
+        reading: "しょうすうよとう",
+        domain: "japan-politics",
+        shortDef: "政権を握る与党の議席が衆議院の過半数に満たない状態。",
+        detail:
+          "予算案や法律を通すには過半数の賛成が必要なため、少数与党では与党だけで決められず、野党と政策ごとに交渉・妥協（部分連合）しながら国会を運営することになります。",
+        addedDate: "2027-01-02",
+      },
+    },
+    {
+      date: "2027-01-01",
+      headline: "高市首相が年頭所感で「積極財政元年」を掲揚、露仏首脳の対照的な新年メッセージ",
+      readMinutes: 2,
+      generatedBy: "seed",
+      updatedAt: "2027-01-01T21:00:00+09:00",
+      topics: [
+        {
+          id: "2027-01-01-pm-newyear",
+          domain: "japan-politics",
+          region: "国内",
+          title: "高市首相が年頭所感「責任ある積極財政 元年」、4月の食料品減税と手取り増を強調",
+          summary:
+            "高市首相は1月1日付の年頭所感で2027年を「責任ある積極財政 元年」と位置づけ、過去最大予算案を基盤とした官民投資と、4月実施の飲食料品消費税減税・就業者負担軽減支援金による「物価上昇を上回る手取り増」を掲げました。",
+          structurePoint:
+            "首相の年頭所感は1年間の政権の優先順位（経済・物価高対策と能動的外交）を示す羅針盤です。ここから1月通常国会での施政方針演説・予算審議へと接続します。",
+          lifeImpact:
+            "4月からの飲食料品減税と就業者向け支援金が計画通り実行されるかが、今年の家計の実感（手取り）を左右します。",
+          impactLevel: 3,
+          relatedNodeIds: ["jp-budget", "jp-tax-cut", "jp-diet", "life-prices"],
+          relatedStoryId: "story-jp-fiscal",
+          keyTerms: ["積極財政", "年頭所感", "法の支配"],
+          sources: ["首相官邸・読売新聞・FNN"],
+        },
+        {
+          id: "2027-01-01-ru-fr-order",
+          domain: "world-governance",
+          region: "国際",
+          title: "露プーチン大統領は作戦継続を表明、仏マクロン大統領は「国際法と国連憲章」を訴え",
+          summary:
+            "ロシアのプーチン大統領は新年メッセージでウクライナでの作戦継続を改めて強調し停戦には言及せず、西側諸国との断絶が際立ちました。一方、フランスのマクロン大統領はウクライナ支援の継続と「力が法を支配する時代」に抗う国際法の尊重を訴えました。",
+          structurePoint:
+            "1945年に国連憲章で築かれた「武力による現状変更を認めない」という国際行政の基本原則が、大国間の対立によって正念場を迎えている構図が鮮明です。",
+          lifeImpact:
+            "欧州の長期戦と防衛費増は、世界のエネルギー・食料価格や日本の防衛・外交予算の優先度にも継続的に影響します。",
+          impactLevel: 2,
+          relatedNodeIds: ["un-sc", "eu-strategy", "us-foreign"],
+          relatedStoryId: "story-global-order",
+          keyTerms: ["法の支配", "国連憲章"],
+          sources: ["国際報道"],
+        },
+        {
+          id: "2027-01-01-byd-ev",
+          domain: "economy-trade",
+          region: "国際",
+          title: "中国EV大手BYDの2026年販売が460万台、海外販売8割増で米欧の貿易障壁が焦点に",
+          summary:
+            "中国EV最大手BYDの2026年新車販売が約460万台と6年連続増加しました。中国国内の需要減速を海外販売の約8割増で補う構図となっており、米欧の関税・規制の壁とのせめぎ合いが続いています。",
+          structurePoint:
+            "中国企業の強力な輸出攻勢は、米国USTRが問題視する「過剰生産能力」やEUのEV関税・個別協定交渉の直接の背景になっています。",
+          lifeImpact:
+            "EV・電池をめぐる米中欧のルール競争は、日本の自動車メーカーの競争力や国内の車価格・充電インフラ整備に影響します。",
+          impactLevel: 2,
+          relatedNodeIds: ["us-tariff", "eu-strategy", "jp-export"],
+          relatedStoryId: "story-trade-realignment",
+          keyTerms: ["過剰生産能力", "EV関税"],
+          sources: ["自動車業界・経済報道"],
+        },
+      ],
+      wordOfTheDay: {
+        id: "term-rule-of-law",
+        term: "法の支配（ほうのしはい）",
+        reading: "ほうのしはい",
+        domain: "world-governance",
+        shortDef: "力や権力者の気分ではなく、共通の法・ルールに従って統治・解決する原則。",
+        detail:
+          "国際政治では「大国が武力や一方的圧力で国境や貿易ルールを変えてはいけない」という基本原則を指し、国連憲章やWTOの根幹となる考え方です。",
+        addedDate: "2027-01-01",
+      },
+    },
+    {
       date: "2026-12-31",
       headline: "過去最大の2027年度予算案、米中通商休戦の延長、そして揺らぐ国際秩序",
       readMinutes: 2,
@@ -490,6 +630,26 @@ export const SEED_DATA: AppDataPayload = {
     },
   ],
   glossary: [
+    {
+      id: "term-minority-gov",
+      term: "少数与党（しょうすうよとう）",
+      reading: "しょうすうよとう",
+      domain: "japan-politics",
+      shortDef: "政権を握る与党の議席が衆議院の過半数に満たない状態。",
+      detail:
+        "予算案や法律を通すには過半数の賛成が必要なため、少数与党では与党だけで決められず、野党と政策ごとに交渉・妥協（部分連合）しながら国会を運営することになります。",
+      addedDate: "2027-01-02",
+    },
+    {
+      id: "term-rule-of-law",
+      term: "法の支配（ほうのしはい）",
+      reading: "ほうのしはい",
+      domain: "world-governance",
+      shortDef: "力や権力者の気分ではなく、共通の法・ルールに従って統治・解決する原則。",
+      detail:
+        "国際政治では「大国が武力や一方的圧力で国境や貿易ルールを変えてはいけない」という基本原則を指し、国連憲章やWTOの根幹となる考え方です。",
+      addedDate: "2027-01-01",
+    },
     {
       id: "term-ustr",
       term: "USTR（米通商代表部）",

@@ -35,6 +35,14 @@ import {
   getSavedGeminiKey,
   setSavedGeminiKey,
 } from "./utils/localQa";
+import {
+  fetchPublishedFeed,
+  generateTodayDigestClientSide,
+  getTodayJstDate,
+  loadLocalDigests,
+  mergeFeedIntoAppData,
+  saveLocalDigest,
+} from "./utils/liveDigest";
 import type { AiQualityMode, AppDataPayload, ChatContextTarget, ChatMessage, DomainKey, GroundingSource } from "./types";
 
 type TabKey = "digest" | "graph" | "timeline" | "chat" | "knowledge" | "study";
@@ -54,8 +62,13 @@ const NAV_ITEMS: Array<{ key: TabKey; label: string; shortLabel: string; icon: t
 
 export default function App() {
   const [tab, setTab] = useState<TabKey>("digest");
-  const [data, setData] = useState<AppDataPayload>(SEED_DATA);
-  const [selectedDate, setSelectedDate] = useState<string>(SEED_DATA.digests[0].date);
+  const [data, setData] = useState<AppDataPayload>(() =>
+    mergeFeedIntoAppData(SEED_DATA, loadLocalDigests())
+  );
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const initial = mergeFeedIntoAppData(SEED_DATA, loadLocalDigests());
+    return initial.digests[0]?.date ?? SEED_DATA.digests[0].date;
+  });
   const [refreshing, setRefreshing] = useState(false);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<string[]>([]);
   const [focusedStoryId, setFocusedStoryId] = useState<string | null>(null);
@@ -174,19 +187,41 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [progress, syncConfig.provider, runCloudSync]);
 
-  // Load persisted data from Netlify Blobs via /api/digest
+  // Load latest daily digests from Netlify API (/api/digest) or GitHub Pages feed (./data/digests.json)
   useEffect(() => {
     let active = true;
-    fetch("/api/digest")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: AppDataPayload | null) => {
-        if (!active || !payload?.digests?.length) return;
-        setData(payload);
-        setSelectedDate(payload.digests[0].date);
-      })
-      .catch(() => {
-        // Offline or static preview: keep SEED_DATA cleanly
-      });
+    const loadLatest = async () => {
+      const localDigests = loadLocalDigests();
+      // 1. Try Netlify dynamic API first
+      try {
+        const res = await fetch("/api/digest");
+        const ct = res.headers.get("content-type") ?? "";
+        if (res.ok && ct.includes("application/json")) {
+          const payload = (await res.json()) as AppDataPayload;
+          if (active && payload?.digests?.length) {
+            const merged = mergeFeedIntoAppData(payload, localDigests);
+            setData(merged);
+            setSelectedDate(merged.digests[0].date);
+            return;
+          }
+        }
+      } catch {
+        // Static hosting (GitHub Pages) or offline
+      }
+
+      // 2. Load GitHub Actions auto-updated daily feed (./data/digests.json)
+      const published = await fetchPublishedFeed();
+      if (active && published?.digests?.length) {
+        const merged = mergeFeedIntoAppData(
+          SEED_DATA,
+          [...published.digests, ...localDigests],
+          published.glossary ?? []
+        );
+        setData(merged);
+        setSelectedDate(merged.digests[0].date);
+      }
+    };
+    loadLatest();
     return () => {
       active = false;
     };
@@ -211,24 +246,60 @@ export default function App() {
   const handleRefreshDigest = async () => {
     setRefreshing(true);
     try {
-      const res = await fetch("/api/digest", { method: "POST" });
-      const contentType = res.headers.get("content-type") ?? "";
-      if (!contentType.includes("application/json")) {
-        showToast("最新公開版のダイジェストを表示中です（GitHub Pages版）");
-        return;
+      // 1. Try Netlify dynamic refresh API first
+      try {
+        const res = await fetch("/api/digest", { method: "POST" });
+        const contentType = res.headers.get("content-type") ?? "";
+        if (res.ok && contentType.includes("application/json")) {
+          const payload = (await res.json()) as AppDataPayload & { notice?: string; error?: string };
+          if (payload.digests?.length) {
+            const merged = mergeFeedIntoAppData(payload, loadLocalDigests());
+            setData(merged);
+            setSelectedDate(merged.digests[0].date);
+          }
+          showToast(payload.error ?? payload.notice ?? "最新データを読み込みました");
+          return;
+        }
+      } catch {
+        // Fall through to GitHub Pages feed + on-demand Gemini generation
       }
-      const payload = (await res.json()) as AppDataPayload & { notice?: string; error?: string };
-      if (payload.digests?.length) {
-        setData(payload);
-        setSelectedDate(payload.digests[0].date);
+
+      // 2. Re-fetch latest GitHub Actions published feed (./data/digests.json)
+      const today = getTodayJstDate();
+      const published = await fetchPublishedFeed();
+      let workingData = published?.digests?.length
+        ? mergeFeedIntoAppData(
+            SEED_DATA,
+            [...published.digests, ...loadLocalDigests()],
+            published.glossary ?? []
+          )
+        : data;
+
+      const hasTodayPublished = workingData.digests.some(
+        (d) => d.date === today && d.generatedBy === "ai-gateway"
+      );
+
+      // 3. If user has a Gemini API key saved, generate today's fresh AI digest + Word of the Day on demand!
+      const savedKey = getSavedGeminiKey();
+      if (savedKey && (!workingData.digests.some((d) => d.date === today) || !hasTodayPublished)) {
+        try {
+          const fresh = await generateTodayDigestClientSide(savedKey, workingData);
+          const updatedLocal = saveLocalDigest(fresh);
+          workingData = mergeFeedIntoAppData(workingData, updatedLocal, [fresh.wordOfTheDay]);
+          setData(workingData);
+          setSelectedDate(fresh.date);
+          showToast(`${fresh.date} の最新ニュース＆今日の1語「${fresh.wordOfTheDay.term}」を取得しました！`);
+          return;
+        } catch (err) {
+          showToast(
+            `最新ニュース生成に失敗しました（${err instanceof Error ? err.message.slice(0, 50) : "通信エラー"}）`
+          );
+        }
       }
-      if (payload.error) {
-        showToast(payload.error);
-      } else if (payload.notice) {
-        showToast(payload.notice);
-      } else {
-        showToast("最新データを読み込みました");
-      }
+
+      setData(workingData);
+      if (workingData.digests[0]) setSelectedDate(workingData.digests[0].date);
+      showToast(`最新データ（${workingData.digests[0]?.date ?? today}）に同期しました`);
     } catch {
       showToast("最新公開版のダイジェストを表示しています");
     } finally {
